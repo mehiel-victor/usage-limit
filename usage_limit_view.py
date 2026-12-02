@@ -518,7 +518,7 @@ def draw_widget(
         context.arc(start_x + index * dot_gap, 185, 2.2 if index == selected else 1.8, 0, math.tau)
         context.fill()
 
-    if codex_notice and limit.provider == "Codex":
+    if codex_notice and limit.provider in {"Codex", "Antigravity"}:
         notice_text, notice_level = codex_notice
         notice_colors = {"warning": "#FFB340", "signal": "#62D093", "info": colors.tertiary}
         notice_font = "Sans Bold 7" if notice_level in {"warning", "signal"} else "Sans 7"

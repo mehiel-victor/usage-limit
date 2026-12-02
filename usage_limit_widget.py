@@ -23,6 +23,13 @@ from collapsed_usage_view import (
     collapsed_geometry,
 )
 from collapsed_window_state import CollapsedWindowState
+from antigravity_resets import (
+    AntigravityResetInfo,
+    format_widget_badge as format_antigravity_widget_badge,
+    format_widget_tooltip as format_antigravity_widget_tooltip,
+    notify_antigravity_reset,
+    read_antigravity_resets,
+)
 from codex_resets import (
     CodexResetInfo,
     format_widget_badge,
@@ -95,6 +102,42 @@ REFRESH_MS = 5 * 60_000
 TASK_REFRESH_MS = 3_000
 
 
+def _provider_reset_badge(
+    provider: Optional[str],
+    codex_resets: Optional[CodexResetInfo],
+    antigravity_resets: Optional[AntigravityResetInfo],
+) -> Optional[tuple[str, str]]:
+    if provider == "Codex":
+        return format_widget_badge(codex_resets)
+    if provider == "Antigravity":
+        return format_antigravity_widget_badge(antigravity_resets)
+    return None
+
+
+def _provider_reset_tooltip(
+    provider: Optional[str],
+    codex_resets: Optional[CodexResetInfo],
+    antigravity_resets: Optional[AntigravityResetInfo],
+) -> Optional[str]:
+    if provider == "Codex":
+        return format_widget_tooltip(codex_resets)
+    if provider == "Antigravity":
+        return format_antigravity_widget_tooltip(antigravity_resets)
+    return None
+
+
+def _provider_reset_url(
+    provider: Optional[str],
+    codex_resets: Optional[CodexResetInfo],
+    antigravity_resets: Optional[AntigravityResetInfo],
+) -> Optional[str]:
+    if provider == "Codex":
+        return codex_resets.signal_url if codex_resets else None
+    if provider == "Antigravity":
+        return antigravity_resets.latest_url if antigravity_resets else None
+    return None
+
+
 class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else object):
     def __init__(self, application: Any = None):
         super().__init__(type=Gtk.WindowType.TOPLEVEL)
@@ -104,6 +147,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._all_limits: list[UsageLimit] = []
         self._limits: list[UsageLimit] = []
         self._codex_resets: Optional[CodexResetInfo] = None
+        self._antigravity_resets: Optional[AntigravityResetInfo] = None
         self._startup_head = current_head(APP_DIR)
         self._active_provider: Optional[str] = None
         self._selected_limit = 0
@@ -226,7 +270,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 self._dark_mode,
                 self._active_provider,
                 {limit.provider for limit in self._all_limits},
-                format_widget_badge(self._codex_resets) if self._active_provider == "Codex" else None,
+                _provider_reset_badge(self._active_provider, self._codex_resets, self._antigravity_resets),
             )
             draw_mode_toggle(context, self._view_mode, self._hovered_control, self._dark_mode)
         else:
@@ -351,7 +395,9 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._reset_announcement_item.set_visible(False)
         self._reset_announcement_item.connect(
             "activate",
-            lambda _item: open_url(self._codex_resets.signal_url if self._codex_resets else None),
+            lambda _item: open_url(
+                _provider_reset_url(self._active_provider, self._codex_resets, self._antigravity_resets)
+            ),
         )
         menu.append(self._reset_announcement_item)
         if len(self._profiles) > 1:
@@ -563,8 +609,8 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
             tooltip.set_text("Arraste para redimensionar até o limite da tela")
         elif target == "collapse":
             tooltip.set_text("Recolher na borda esquerda")
-        elif self._view_mode == "usage" and self._active_provider == "Codex":
-            reset_tip = format_widget_tooltip(self._codex_resets)
+        elif self._view_mode == "usage" and self._active_provider in {"Codex", "Antigravity"}:
+            reset_tip = _provider_reset_tooltip(self._active_provider, self._codex_resets, self._antigravity_resets)
             if not reset_tip:
                 return False
             tooltip.set_text(reset_tip)
@@ -619,6 +665,11 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._active_provider = provider
         self._limits = [limit for limit in self._all_limits if limit.provider == self._active_provider]
         self._selected_limit = min(self._selected_limit, max(0, len(self._limits) - 1))
+        reset_item = getattr(self, "_reset_announcement_item", None)
+        if reset_item is not None:
+            reset_item.set_visible(
+                bool(_provider_reset_url(self._active_provider, self._codex_resets, self._antigravity_resets))
+            )
         log_debug(f"Switched provider to: {self._active_provider}, new limits length: {len(self._limits)}")
         self.area.queue_draw()
 
@@ -882,11 +933,17 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 return
             results: list[Optional[list[UsageLimit]]] = [None, None, None]
             resets_box: list[Optional[CodexResetInfo]] = [None]
+            ag_resets_box: list[Optional[AntigravityResetInfo]] = [None]
 
             def collect_resets() -> None:
                 info = read_codex_resets()
                 resets_box[0] = info
                 notify_codex_reset_signal(info)
+
+            def collect_ag_resets() -> None:
+                info = read_antigravity_resets()
+                ag_resets_box[0] = info
+                notify_antigravity_reset(info)
 
             workers = [
                 threading.Thread(
@@ -905,6 +962,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                     daemon=True,
                 ),
                 threading.Thread(target=collect_resets, daemon=True),
+                threading.Thread(target=collect_ag_resets, daemon=True),
             ]
             for worker in workers:
                 worker.start()
@@ -916,9 +974,9 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 if any(worker.is_alive() for worker in workers[:3]):
                     raise TimeoutError("Timed out while loading usage limits")
                 raise ValueError("No usage limits available")
-            GLib.idle_add(self._finish_refresh, generation, limits, False, resets_box[0])
+            GLib.idle_add(self._finish_refresh, generation, limits, False, resets_box[0], ag_resets_box[0])
         except PROVIDER_ERRORS:
-            GLib.idle_add(self._finish_refresh, generation, [], True, None)
+            GLib.idle_add(self._finish_refresh, generation, [], True, None, None)
 
     def _collect_source(self, source: Any, results: list[Optional[list[UsageLimit]]], index: int) -> None:
         try:
@@ -938,6 +996,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         limits: list[UsageLimit],
         error: bool,
         codex_resets: Optional[CodexResetInfo] = None,
+        antigravity_resets: Optional[AntigravityResetInfo] = None,
     ) -> bool:
         log_debug(f"Finish refresh: error={error}, limits={[(l.provider, l.name, l.used_percent) for l in limits]}")
         if generation != self._refresh_generation:
@@ -945,9 +1004,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._refreshing = False
         self._error = error
         self._codex_resets = codex_resets
-        reset_item = getattr(self, "_reset_announcement_item", None)
-        if reset_item is not None:
-            reset_item.set_visible(bool(codex_resets and codex_resets.signal_url))
+        self._antigravity_resets = antigravity_resets
         if not error:
             self._render_limits(limits)
         else:
@@ -959,6 +1016,11 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
             if self._collapsed:
                 self._expand_from_provider("Codex")
             self.area.queue_draw()
+        reset_item = getattr(self, "_reset_announcement_item", None)
+        if reset_item is not None:
+            reset_item.set_visible(
+                bool(_provider_reset_url(self._active_provider, codex_resets, antigravity_resets))
+            )
         return False
 
     def _scheduled_refresh(self) -> bool:

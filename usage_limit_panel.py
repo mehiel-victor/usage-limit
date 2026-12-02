@@ -17,6 +17,13 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("AyatanaAppIndicator3", "0.1")
 from gi.repository import AyatanaAppIndicator3, Gio, GLib, Gtk
 
+from antigravity_resets import (
+    ANTIGRAVITY_RESETS_SITE_URL,
+    AntigravityResetInfo,
+    format_panel_lines as format_antigravity_panel_lines,
+    notify_antigravity_reset,
+    read_antigravity_resets,
+)
 from auto_update import check_and_apply_update, current_head, exec_launcher, needs_restart
 from codex_resets import (
     CODEX_RESETS_SITE_URL,
@@ -110,14 +117,17 @@ class UsagePanel(Gtk.Application):
             self.restart_requested = True
             GLib.idle_add(self.quit)
             return
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             limits_future = pool.submit(collect_limits)
             resets_future = pool.submit(read_codex_resets)
+            ag_resets_future = pool.submit(read_antigravity_resets)
             limits, failed = limits_future.result()
             codex_resets = resets_future.result()
+            antigravity_resets = ag_resets_future.result()
         notify_codex_reset_signal(codex_resets)
+        notify_antigravity_reset(antigravity_resets)
         cached = None if any(w.provider == "Claude Code" for w in limits) else read_claude_usage_cache()
-        GLib.idle_add(self._updated, limits, failed, cached, codex_resets)
+        GLib.idle_add(self._updated, limits, failed, cached, codex_resets, antigravity_resets)
 
     def _updated(
         self,
@@ -125,9 +135,10 @@ class UsagePanel(Gtk.Application):
         failed: set[str],
         cached,
         codex_resets: CodexResetInfo | None = None,
+        antigravity_resets: AntigravityResetInfo | None = None,
     ) -> bool:
         self.busy = False
-        self.render(limits, failed, cached=cached, codex_resets=codex_resets)
+        self.render(limits, failed, cached=cached, codex_resets=codex_resets, antigravity_resets=antigravity_resets)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
@@ -148,9 +159,39 @@ class UsagePanel(Gtk.Application):
         item.set_sensitive(False)
         menu.append(item)
 
+    def _append_reset_section(
+        self,
+        menu: Gtk.Menu,
+        description: list[str],
+        reset_lines: list[str],
+        signal_url: str | None,
+        site_label: str,
+        site_url: str,
+    ) -> None:
+        if not reset_lines and not signal_url:
+            return
+        menu.append(Gtk.SeparatorMenuItem())
+        for line in reset_lines:
+            self.add_detail(menu, line)
+            description.append(line)
+        if signal_url:
+            self.add_action(
+                menu,
+                "web-browser-symbolic",
+                "Abrir anúncio de reset",
+                lambda *_args, url=signal_url: open_url(url),
+            )
+        self.add_action(
+            menu,
+            "web-browser-symbolic",
+            site_label,
+            lambda *_args, url=site_url: open_url(url),
+        )
+
     def render(self, limits: list[UsageLimit], failed: set[str], loading: bool = False,
                cached: tuple[int, list[UsageLimit]] | None = None,
-               codex_resets: CodexResetInfo | None = None) -> None:
+               codex_resets: CodexResetInfo | None = None,
+               antigravity_resets: AntigravityResetInfo | None = None) -> None:
         groups = group_limits(limits)
         self.refresh_items = []
         for group in GROUPS:
@@ -193,26 +234,23 @@ class UsagePanel(Gtk.Application):
                     if group.key == "codex" and len(configured_profiles()) > 1:
                         self.add_detail(menu, item.name)
             if group.key == "codex" and codex_resets is not None:
-                reset_lines = format_panel_lines(codex_resets)
-                if reset_lines or codex_resets.signal_url:
-                    menu.append(Gtk.SeparatorMenuItem())
-                    for line in reset_lines:
-                        self.add_detail(menu, line)
-                        description.append(line)
-                    if codex_resets.signal_url:
-                        signal_url = codex_resets.signal_url
-                        self.add_action(
-                            menu,
-                            "web-browser-symbolic",
-                            "Abrir anúncio de reset",
-                            lambda *_args, url=signal_url: open_url(url),
-                        )
-                    self.add_action(
-                        menu,
-                        "web-browser-symbolic",
-                        "Dados: codex-resets.com",
-                        lambda *_args: open_url(CODEX_RESETS_SITE_URL),
-                    )
+                self._append_reset_section(
+                    menu,
+                    description,
+                    format_panel_lines(codex_resets),
+                    codex_resets.signal_url,
+                    "Dados: codex-resets.com",
+                    CODEX_RESETS_SITE_URL,
+                )
+            elif group.key in {"gemini-4", "claude"} and antigravity_resets is not None:
+                self._append_reset_section(
+                    menu,
+                    description,
+                    format_antigravity_panel_lines(antigravity_resets),
+                    antigravity_resets.latest_url,
+                    "Dados: antigravityreset.app",
+                    ANTIGRAVITY_RESETS_SITE_URL,
+                )
             label = group_label(group, windows)
             if observation is not None and windows:
                 label = f"~{label}"

@@ -104,6 +104,7 @@ class AntigravityUsageTests(unittest.TestCase):
              patch.object(widget, "read_antigravity_limits", return_value=[ag_limit]), \
              patch.object(widget, "read_claude_limits", return_value=[]), \
              patch.object(widget, "read_codex_resets", return_value=None), \
+             patch.object(widget, "read_antigravity_resets", return_value=None), \
              patch.object(widget.GLib, "idle_add", side_effect=lambda cb, *args: cb(*args)):
             widget.UsageLimitWidget._load_limits(window, "", 1)
         args = window._finish_refresh.call_args.args
