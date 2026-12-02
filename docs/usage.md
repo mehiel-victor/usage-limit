@@ -4,19 +4,13 @@
 
 ## Providers
 
-Configure at least one provider before launching: Codex, Antigravity, or the Claude Code bridge below. The widget refreshes usage every five minutes; right-click and choose `Atualizar agora` to refresh manually. Click the donut to cycle through usage windows. The provider controls and context menu switch between available providers.
+Configure at least one provider before launching: Codex or the Claude Code bridge below. The widget refreshes usage every five minutes; right-click and choose `Atualizar agora` to refresh manually. Click the donut to cycle through usage windows. The provider controls and context menu switch between available providers.
 
 ### Codex
 
 Usage comes from the local Codex app server's `account/rateLimits/read` method. The executable is discovered in the desktop installation, `~/.local/bin/codex`, or `PATH`. Task views use `thread/list` and local rollout metadata. Opening a task requires Codex Desktop and a registered `codex://` handler.
 
 The quota belongs to the authenticated Codex account. It is not a measure of remaining ChatGPT conversation messages.
-
-### Antigravity
-
-The integration expects Antigravity CLI 1.1.8 or newer with structured usage output. It invokes `agy -p /usage --output-format json --print-timeout 30s`, with a 35-second process timeout. It looks for `~/.local/bin/agy`, then `PATH`. Sign in through the CLI; the widget does not read its credential or provider configuration files directly.
-
-Gemini, Claude/GPT, and Argon quotas in the panel come from Antigravity's response, without separate model logins. The Claude/GPT group is independent of direct Claude Code usage.
 
 ### Claude Code
 
@@ -55,10 +49,7 @@ python3 install_panel.py
 | Group | Source |
 | --- | --- |
 | Codex | Codex quota windows across configured profiles. |
-| Gemini | Antigravity groups whose model names contain Gemini, excluding Argon. |
-| Claude/GPT | Antigravity groups whose model names contain Claude or GPT. |
-| Argon | Antigravity groups whose model names contain Argon. |
-| Claude Code | Direct status-line snapshot, kept separate from Antigravity's Claude/GPT group. |
+| Claude Code | Direct status-line snapshot. |
 
 Each indicator shows its logo and the **lowest remaining percentage** across its group's windows/accounts. Groups without a valid quota response stay hidden, including at startup and after a source becomes unavailable. This does not infer subscriptions from installed CLIs. A known 0% remaining quota stays visible. Text is green at 60% or more, amber at 30–59%, and red below 30%. The menu provides names, individual windows, reset times, and refresh/open-widget/quit actions. The panel refreshes every five minutes.
 
@@ -77,7 +68,7 @@ Create `${XDG_CONFIG_HOME:-~/.config}/usage-limit/config.json` with profiles for
 }
 ```
 
-Use `Alternar conta do Codex` in the widget's context menu to cycle profiles. The panel aggregates configured Codex profiles. Neither changes Antigravity or Claude Code accounts. Without configuration, the current Codex account is used. The former `codex-token-window/config.json` remains a read-only fallback.
+Use `Alternar conta do Codex` in the widget's context menu to cycle profiles. The panel aggregates configured Codex profiles. Without configuration, the current Codex account is used. The former `codex-token-window/config.json` remains a read-only fallback.
 
 ## Desktop controls and tasks
 

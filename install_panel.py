@@ -15,7 +15,7 @@ def install_entries(data_home: Path, config_home: Path) -> list[Path]:
     launcher = str(APP_DIR / "launch-usage-limit-panel")
     quoted = launcher.replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$").replace("%", "%%")
     content = ("[Desktop Entry]\nType=Application\nName=Usage Limit · Barra do GNOME\n"
-               "Comment=Limites restantes de Codex, Antigravity, Claude e Argon\n"
+               "Comment=Limites restantes de Codex e Claude Code\n"
                f'Exec="{quoted}"\nIcon=utilities-system-monitor-symbolic\n'
                "Terminal=false\nCategories=Utility;\nX-GNOME-Autostart-enabled=true\n")
     state_path = data_home / "usage-limit/panel-install-state.json"

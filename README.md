@@ -2,7 +2,7 @@
 
 **Keep AI usage limits and Codex tasks in view while you code.**
 
-A floating Linux desktop widget for **Codex, Antigravity, and Claude Code**, with an optional **GNOME/Ubuntu top-bar indicator**. Built with Python, GTK 3, and Cairo.
+A floating Linux desktop widget for **Codex and Claude Code**, with an optional **GNOME/Ubuntu top-bar indicator**. Built with Python, GTK 3, and Cairo.
 
 [![Checks](https://github.com/mehiel-victor/usage-limit/actions/workflows/checks.yml/badge.svg)](https://github.com/mehiel-victor/usage-limit/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -21,11 +21,11 @@ A floating Linux desktop widget for **Codex, Antigravity, and Claude Code**, wit
 
 - **Usage at a glance:** remaining percentages and reset times from supported providers; cycle through available windows and providers.
 - **Codex task status:** recent tasks, an active task queue, and direct links back to Codex Desktop.
-- **GNOME top-bar quotas:** separate groups for Codex, Gemini, Antigravity Claude/GPT, Gemini 4 Argon, and direct Claude Code, shown only when quota data is available.
+- **GNOME top-bar quotas:** separate groups for Codex and Claude Code, shown only when quota data is available.
 - **A compact left-edge dock:** smaller black capsules sized for your monitor, with one row per available provider; click to expand.
 - **Desktop controls and alerts:** pinning, click-through, resize, monitor switching, saved position, approval/low-limit notifications, and opt-in lockscreen task notices.
 
-The widget adds no telemetry. It reads provider CLI output and local task data; provider CLIs may contact their own services. Claude/GPT and Argon quotas come from Antigravity, without separate logins. Codex quotas do not represent ChatGPT conversation limits. See [data access and limitations](docs/usage.md#data-access-and-limitations).
+The widget adds no telemetry. It reads provider CLI output and local task data; provider CLIs may contact their own services. Codex quotas do not represent ChatGPT conversation limits. See [data access and limitations](docs/usage.md#data-access-and-limitations).
 
 ## Quick start
 
@@ -49,7 +49,6 @@ cd usage-limit
 | Provider | Setup |
 | --- | --- |
 | Codex | Install Codex and sign in. The widget reads usage through its local app server. |
-| Antigravity | Install and sign in to the Antigravity CLI with structured `/usage` output. |
 | Claude Code | Configure the optional [local status-line bridge](docs/usage.md#claude-code) for an eligible account. |
 
 Another working provider can still supply usage data when one fails. Codex task links require Codex Desktop and its `codex://` URL handler. Reopening the widget restores and presents its existing instance.
@@ -85,7 +84,7 @@ Update with `git pull --ff-only`, then restart the widget. Remove the managed la
 
 Quit the panel through `Sair do indicador` before uninstalling. The uninstaller removes both installers' managed entries, preserving modified files. It does not delete your checkout, provider configuration, or widget preferences.
 
-Upgrading from [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? The Git view is no longer included. The Claude Code bridge now normalizes quota fields and expires stale snapshots; direct Claude Code usage is separate from Antigravity's Claude/GPT group.
+Upgrading from [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? The Git view is no longer included. The Claude Code bridge now normalizes quota fields and expires stale snapshots.
 
 ## Make your first contribution
 

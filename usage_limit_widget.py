@@ -24,7 +24,7 @@ from collapsed_usage_view import (
 from collapsed_window_state import CollapsedWindowState
 from usage_sources import (
     SUPPORTED_PROVIDERS, UsageLimit, available_providers, configured_profiles, notify,
-    read_antigravity_limits, read_claude_limits, read_codex_limits,
+    read_claude_limits, read_codex_limits,
 )
 from task_sources import CodexTaskSource, MonitoredTask, open_codex_task
 from task_status_view import (
@@ -863,7 +863,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
 
     def _load_limits(self, home: str, generation: int) -> None:
         try:
-            results: list[Optional[list[UsageLimit]]] = [None, None, None]
+            results: list[Optional[list[UsageLimit]]] = [None, None]
             workers = [
                 threading.Thread(
                     target=self._collect_source,
@@ -872,12 +872,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 ),
                 threading.Thread(
                     target=self._collect_source,
-                    args=(read_antigravity_limits, results, 1),
-                    daemon=True,
-                ),
-                threading.Thread(
-                    target=self._collect_source,
-                    args=(read_claude_limits, results, 2),
+                    args=(read_claude_limits, results, 1),
                     daemon=True,
                 ),
             ]

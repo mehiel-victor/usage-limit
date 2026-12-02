@@ -154,21 +154,22 @@ class ClaudeBridgeTests(unittest.TestCase):
         value['rate_limits']['five_hour']['resets_at'] = int(time.time()) + 1800
         value['rate_limits']['seven_day']['resets_at'] = int(time.time()) + 86400
         self.bridge(value)
-        with patch.object(sources, 'CLAUDE_STATE_FILE', self.state):
+        with patch.object(sources, 'CLAUDE_STATE_FILE', self.state), \
+             patch.object(sources.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', '')) as run:
             with patch.object(panel, 'read_codex_limits', side_effect=OSError), \
-                 patch.object(panel, 'read_antigravity_limits', side_effect=ValueError), \
                  patch.object(panel, 'configured_profiles', return_value=[{'name': 'test', 'home': ''}]):
                 limits, failed = panel.collect_limits()
-            self.assertEqual(failed, {'Codex', 'Antigravity'})
+            run.assert_not_called()
+            self.assertEqual(failed, {'Codex'})
             self.assertEqual(remaining_percent(group_limits(limits)['claude-code']), 59)
             window = SimpleNamespace(_collect_source=widget.UsageLimitWidget._collect_source,
                                      _finish_refresh=Mock())
             # Bind the source collector without creating a real GTK window.
             window._collect_source = lambda *args: widget.UsageLimitWidget._collect_source(window, *args)
             with patch.object(widget, 'read_codex_limits', side_effect=OSError), \
-                 patch.object(widget, 'read_antigravity_limits', side_effect=ValueError), \
                  patch.object(widget.GLib, 'idle_add', side_effect=lambda callback, *args: callback(*args)):
                 widget.UsageLimitWidget._load_limits(window, '', 1)
+            run.assert_not_called()
             args = window._finish_refresh.call_args.args
             self.assertEqual(args[0], 1)
             self.assertEqual([item.provider for item in args[1]], ['Claude Code', 'Claude Code'])

@@ -2,7 +2,7 @@
 
 **Acompanhe limites de IA e tarefas do Codex enquanto programa.**
 
-Widget flutuante para Linux com suporte a **Codex, Antigravity e Claude Code** e **indicador opcional na barra do GNOME/Ubuntu**. Feito com Python, GTK 3 e Cairo.
+Widget flutuante para Linux com suporte a **Codex e Claude Code** e **indicador opcional na barra do GNOME/Ubuntu**. Feito com Python, GTK 3 e Cairo.
 
 [English](../README.md) · [Uso e configuração (inglês)](usage.md) · [Como contribuir](../CONTRIBUTING.md) · [Versões](https://github.com/mehiel-victor/usage-limit/releases)
 
@@ -17,11 +17,11 @@ Widget flutuante para Linux com suporte a **Codex, Antigravity e Claude Code** e
 
 - **Limites visíveis:** percentuais restantes e horários de renovação; alterne entre provedores e janelas disponíveis.
 - **Tarefas do Codex:** veja tarefas recentes, abra a fila de tarefas ativas e retorne à conversa no Codex Desktop.
-- **Cotas na barra superior:** grupos separados para Codex, Gemini, Claude/GPT do Antigravity, Gemini 4 Argon e Claude Code, exibidos somente quando há cota disponível.
+- **Cotas na barra superior:** grupos separados para Codex e Claude Code, exibidos somente quando há cota disponível.
 - **Modo compacto:** cápsulas menores, dimensionadas para o monitor, com uma linha por provedor disponível; clique para expandir.
 - **Controles e alertas:** fixação, passagem de cliques, redimensionamento, troca de monitor, posição salva, notificações de aprovação/saldo baixo e avisos opcionais no lockscreen.
 
-O widget não adiciona telemetria. Ele lê a saída das CLIs e dados locais de tarefas; as CLIs podem acessar os serviços dos respectivos provedores. As cotas Claude/GPT e Argon vêm do Antigravity, sem login separado. A cota do Codex não representa os limites das conversas do ChatGPT. Veja [acesso a dados e limitações](usage.md#data-access-and-limitations).
+O widget não adiciona telemetria. Ele lê a saída das CLIs e dados locais de tarefas; as CLIs podem acessar os serviços dos respectivos provedores. A cota do Codex não representa os limites das conversas do ChatGPT. Veja [acesso a dados e limitações](usage.md#data-access-and-limitations).
 
 ## Instalação rápida
 
@@ -45,7 +45,6 @@ cd usage-limit
 | Provedor | Configuração |
 | --- | --- |
 | Codex | Instale o Codex e faça login. O widget consulta os limites pelo app server local. |
-| Antigravity | Instale e autentique a CLI do Antigravity com saída estruturada de `/usage`. |
 | Claude Code | Configure a [ponte local de status line](usage.md#claude-code), opcional e dependente de uma conta elegível. |
 
 Um provedor indisponível não impede a leitura dos demais. Para abrir tarefas, é necessário o Codex Desktop com o protocolo `codex://` registrado. Abrir o widget novamente restaura e apresenta a instância existente.
@@ -81,7 +80,7 @@ Para atualizar, execute `git pull --ff-only` e reinicie o widget. Para remover o
 
 Encerre o painel por `Sair do indicador` antes de desinstalar. O desinstalador remove as entradas gerenciadas pelos dois instaladores e preserva arquivos modificados. A remoção não apaga o clone, a configuração dos provedores nem as preferências do widget.
 
-Atualizando da [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? A visão Git não está incluída. A ponte do Claude Code agora normaliza campos de cota e descarta snapshots antigos; o uso direto do Claude Code fica separado do grupo Claude/GPT do Antigravity.
+Atualizando da [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? A visão Git não está incluída. A ponte do Claude Code agora normaliza campos de cota e descarta snapshots antigos.
 
 ## Primeira contribuição
 
