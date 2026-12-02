@@ -17,6 +17,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("AyatanaAppIndicator3", "0.1")
 from gi.repository import AyatanaAppIndicator3, Gio, GLib, Gtk
 
+from auto_update import check_and_apply_update, current_head, exec_launcher, needs_restart
 from codex_resets import (
     CODEX_RESETS_SITE_URL,
     CodexResetInfo,
@@ -75,6 +76,8 @@ class UsagePanel(Gtk.Application):
         self.busy = False
         self.timer = 0
         self.refresh_items = []
+        self._startup_head = current_head(APP_DIR)
+        self.restart_requested = False
 
     def do_activate(self) -> None:
         if self.indicators:
@@ -103,6 +106,10 @@ class UsagePanel(Gtk.Application):
         return GLib.SOURCE_CONTINUE
 
     def _collect(self) -> None:
+        if check_and_apply_update(APP_DIR) or needs_restart(APP_DIR, self._startup_head):
+            self.restart_requested = True
+            GLib.idle_add(self.quit)
+            return
         with ThreadPoolExecutor(max_workers=2) as pool:
             limits_future = pool.submit(collect_limits)
             resets_future = pool.submit(read_codex_resets)
@@ -240,3 +247,5 @@ if __name__ == "__main__":
     app = UsagePanel()
     GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, lambda: app.quit())
     app.run(None)
+    if app.restart_requested:
+        exec_launcher(APP_DIR / "launch-usage-limit-panel")

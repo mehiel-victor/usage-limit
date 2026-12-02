@@ -19,6 +19,7 @@ from usage_sources import (
     LEGACY_CONFIG_FILE,
     _iso_timestamp,
     _percent,
+    config_flag,
     notify,
 )
 
@@ -76,14 +77,7 @@ def _dict_or_empty(value: Any) -> dict[str, Any]:
 
 def is_codex_resets_enabled(config_paths: tuple[Path, ...] = (CONFIG_FILE, LEGACY_CONFIG_FILE)) -> bool:
     """Enabled by default; disable with {"codex_resets_mcp": false} in config.json."""
-    for path in config_paths:
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(data, dict) and "codex_resets_mcp" in data:
-            return data["codex_resets_mcp"] is not False
-    return True
+    return config_flag("codex_resets_mcp", default=True, config_paths=config_paths)
 
 
 def parse_reset_forecast(payload: dict[str, Any]) -> dict[str, Any]:

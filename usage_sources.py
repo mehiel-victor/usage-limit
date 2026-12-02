@@ -360,6 +360,21 @@ def read_claude_usage_cache(path: Path | None = None, now: float | None = None) 
     return fetched // 1000, parse_claude_limits({"rate_limits": windows})
 
 
+def config_flag(
+    key: str,
+    default: bool = True,
+    config_paths: tuple[Path, ...] = (CONFIG_FILE, LEGACY_CONFIG_FILE),
+) -> bool:
+    for path in config_paths:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and key in data:
+            return data[key] is not False if default else bool(data[key])
+    return default
+
+
 def configured_profiles() -> list[dict[str, str]]:
     for path in (CONFIG_FILE, LEGACY_CONFIG_FILE):
         try:

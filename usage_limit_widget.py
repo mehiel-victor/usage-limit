@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from attention_queue_window import AttentionQueueWindow
+from auto_update import APP_DIR, check_and_apply_update, current_head, exec_launcher, needs_restart
 from collapsed_usage_view import (
     COLLAPSED_WIDTH,
     draw_collapsed_widget,
@@ -103,6 +104,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._all_limits: list[UsageLimit] = []
         self._limits: list[UsageLimit] = []
         self._codex_resets: Optional[CodexResetInfo] = None
+        self._startup_head = current_head(APP_DIR)
         self._active_provider: Optional[str] = None
         self._selected_limit = 0
         self._error = False
@@ -874,6 +876,10 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
 
     def _load_limits(self, home: str, generation: int) -> None:
         try:
+            startup_head = getattr(self, "_startup_head", None)
+            if check_and_apply_update(APP_DIR) or needs_restart(APP_DIR, startup_head):
+                GLib.idle_add(self._request_update_restart)
+                return
             results: list[Optional[list[UsageLimit]]] = [None, None, None]
             resets_box: list[Optional[CodexResetInfo]] = [None]
 
@@ -1014,6 +1020,13 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self.refresh_tasks()
         return True
 
+    def _request_update_restart(self) -> bool:
+        app = self.get_application() if hasattr(self, "get_application") else None
+        if app is not None:
+            app._restart_requested = True
+        self.close()
+        return False
+
     def close(self) -> None:
         if self._attention_window is not None:
             self._attention_window.destroy()
@@ -1050,8 +1063,11 @@ def main() -> None:
     )
 
     # Gtk.Application forwards subsequent launches to this existing instance.
+    application._restart_requested = False
     application.connect("activate", activate_widget)
     application.run(None)
+    if getattr(application, "_restart_requested", False):
+        exec_launcher(APP_DIR / "launch-usage-limit")
 
 
 if __name__ == "__main__":

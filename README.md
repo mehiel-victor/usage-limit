@@ -77,7 +77,7 @@ The panel installer adds an application shortcut and **starts the indicator at l
 
 This registers the floating widget's desktop entry and icon for the current user. It points to this checkout, so keep the folder in place. It does not install dependencies or enable widget autostart.
 
-Update with `git pull --ff-only`, then restart the widget. Remove the managed launcher and icon with:
+Clean checkouts auto-update in the background (fast-forward only, every 6 hours), refreshing managed `.desktop`/autostart entries and restarting the running widget or panel. Disable with `"auto_update": false` in `~/.config/usage-limit/config.json`, or update manually with `git pull --ff-only`. Remove the managed launcher and icon with:
 
 ```bash
 ./uninstall.sh
