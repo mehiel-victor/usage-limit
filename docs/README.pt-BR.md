@@ -19,7 +19,7 @@ Widget flutuante para Linux com suporte a **Codex e Claude Code** e **indicador 
 - **Tarefas do Codex:** veja tarefas recentes, abra a fila de tarefas ativas e retorne à conversa no Codex Desktop.
 - **Cotas na barra superior:** grupos separados para Codex e Claude Code, exibidos somente quando há cota disponível.
 - **Modo compacto:** cápsulas menores, dimensionadas para o monitor, com uma linha por provedor disponível; clique para expandir.
-- **Controles e alertas:** fixação, passagem de cliques, redimensionamento, troca de monitor, posição salva, notificações de aprovação/saldo baixo e avisos opcionais no lockscreen.
+- **Controles e alertas:** fixação, passagem de cliques, redimensionamento, troca de monitor, posição salva, notificações de aprovação e avisos opcionais no lockscreen.
 
 O widget não adiciona telemetria. Ele lê a saída das CLIs e dados locais de tarefas; as CLIs podem acessar os serviços dos respectivos provedores. A cota do Codex não representa os limites das conversas do ChatGPT. Veja [acesso a dados e limitações](usage.md#data-access-and-limitations).
 
@@ -49,7 +49,7 @@ cd usage-limit
 
 Um provedor indisponível não impede a leitura dos demais. Para abrir tarefas, é necessário o Codex Desktop com o protocolo `codex://` registrado. Abrir o widget novamente restaura e apresenta a instância existente.
 
-O suporte ao Claude Code foi testado com dados fictícios; uma sessão autenticada real ainda não foi validada. Provedores sem cota válida ficam ocultos, inclusive dados ausentes, antigos ou já renovados do Claude. Uma cota real com 0% restante continua visível.
+Quando a ponte do Claude Code fica sem uma leitura recente, o painel mostra a última cota registrada pelo /usage da conta atual com o prefixo ~. Após a renovação das janelas, o ícone exibe um traço. Uma cota real com 0% restante continua visível.
 
 ## Painel opcional no GNOME/Ubuntu
 
@@ -80,7 +80,7 @@ Para atualizar, execute `git pull --ff-only` e reinicie o widget. Para remover o
 
 Encerre o painel por `Sair do indicador` antes de desinstalar. O desinstalador remove as entradas gerenciadas pelos dois instaladores e preserva arquivos modificados. A remoção não apaga o clone, a configuração dos provedores nem as preferências do widget.
 
-Atualizando da [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? A visão Git não está incluída. A ponte do Claude Code agora normaliza campos de cota e descarta snapshots antigos.
+Atualizando da [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? A visão Git não está incluída. A ponte do Claude Code agora normaliza campos de cota e descarta snapshots antigos; o uso direto do Claude Code fica separado do grupo Claude/GPT do Antigravity.
 
 ## Primeira contribuição
 

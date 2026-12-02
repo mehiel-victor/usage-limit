@@ -22,7 +22,16 @@ class PanelModelTests(unittest.TestCase):
                   UsageLimit("Antigravity", "Gemini 4 Argon", "weekly", 43)]
         groups = group_limits(limits)
         self.assertEqual({key: remaining_percent(items) for key, items in groups.items()},
-                         {"codex": 89, "gemini": 78, "claude": 35, "argon": 57, "claude-code": None})
+                         {"codex": 89, "claude": 35, "gemini-4": 57, "claude-code": None})
+
+    def test_gemini_badge_uses_shared_and_dedicated_model_windows(self):
+        shared = UsageLimit("Antigravity", "Gemini Models", "5h", 20,
+                            models=("Gemini 4 Hydrogen", "Gemini 4 Argon", "Orchestrator (Carbon)"))
+        separate = UsageLimit("Antigravity", "Gemini 4 Carbon", "weekly", 100)
+        groups = group_limits([shared, separate])
+        self.assertEqual(groups["gemini-4"], [shared, separate])
+        self.assertEqual(remaining_percent(groups["gemini-4"]), 0)
+        self.assertNotIn("gemini", groups)
 
     def test_unknown_quota_is_not_reported_as_full_or_empty(self):
         self.assertIsNone(remaining_percent([]))

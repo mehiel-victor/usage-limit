@@ -13,12 +13,13 @@ class PanelGroup:
     title: str
 
 
+GEMINI_MODELS = ("Carbon", "Hydrogen", "Argon")
+
 GROUPS = (
     PanelGroup("codex", "Codex", "ChatGPT · Codex"),
-    PanelGroup("gemini", "Gemini", "Antigravity · Gemini"),
-    PanelGroup("claude", "Claude", "Antigravity · Claude e GPT (cota compartilhada)"),
-    PanelGroup("argon", "Argon", "Antigravity · Gemini 4 Argon"),
-    PanelGroup("claude-code", "Claude Code", "Claude Code · assinatura ou gateway"),
+    PanelGroup("claude", "Claude", "Google Antigravity · Claude e GPT (cota compartilhada)"),
+    PanelGroup("gemini-4", "Gemini 4", "Antigravity · Carbon, Hydrogen e Argon"),
+    PanelGroup("claude-code", "Claude Code", "Anthropic · Claude Code"),
 )
 
 
@@ -32,12 +33,15 @@ def group_limits(limits: list[UsageLimit]) -> dict[str, list[UsageLimit]]:
             key = "claude-code"
         elif limit.provider != "Antigravity":
             continue
-        elif "argon" in name:
-            key = "argon"
+        elif any(m.lower() in name.split() for m in GEMINI_MODELS):
+            key = "gemini-4"
         elif "claude" in name or "gpt" in name:
             key = "claude"
         elif "gemini" in name:
-            key = "gemini"
+            members = {model.casefold() for model in limit.models}
+            if not any(f"gemini 4 {model.casefold()}" in members for model in GEMINI_MODELS):
+                continue
+            key = "gemini-4"
         else:
             continue
         groups[key].append(limit)
@@ -45,7 +49,7 @@ def group_limits(limits: list[UsageLimit]) -> dict[str, list[UsageLimit]]:
 
 
 def remaining_percent(windows: list[UsageLimit]) -> int | None:
-    return min(item.remaining_percent for item in windows) if windows else None
+    return min((item.remaining_percent for item in windows), default=None)
 
 
 def group_label(_group: PanelGroup, windows: list[UsageLimit]) -> str:

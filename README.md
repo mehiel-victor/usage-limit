@@ -2,7 +2,7 @@
 
 **Keep AI usage limits and Codex tasks in view while you code.**
 
-A floating Linux desktop widget for **Codex and Claude Code**, with an optional **GNOME/Ubuntu top-bar indicator**. Built with Python, GTK 3, and Cairo.
+A floating Linux desktop widget for **Codex, Antigravity, and Claude Code**, with an optional **GNOME/Ubuntu top-bar indicator**. Built with Python, GTK 3, and Cairo.
 
 [![Checks](https://github.com/mehiel-victor/usage-limit/actions/workflows/checks.yml/badge.svg)](https://github.com/mehiel-victor/usage-limit/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -23,9 +23,9 @@ A floating Linux desktop widget for **Codex and Claude Code**, with an optional 
 - **Codex task status:** recent tasks, an active task queue, and direct links back to Codex Desktop.
 - **GNOME top-bar quotas:** separate groups for Codex and Claude Code, shown only when quota data is available.
 - **A compact left-edge dock:** smaller black capsules sized for your monitor, with one row per available provider; click to expand.
-- **Desktop controls and alerts:** pinning, click-through, resize, monitor switching, saved position, approval/low-limit notifications, and opt-in lockscreen task notices.
+- **Desktop controls and alerts:** pinning, click-through, resize, monitor switching, saved position, approval notifications, and opt-in lockscreen task notices.
 
-The widget adds no telemetry. It reads provider CLI output and local task data; provider CLIs may contact their own services. Codex quotas do not represent ChatGPT conversation limits. See [data access and limitations](docs/usage.md#data-access-and-limitations).
+The widget adds no telemetry. It reads provider CLI output, local task data, and (by default) public read-only Codex reset forecasts/status from `https://codex-reset.com/mcp` and [Codex Resets](https://codex-resets.com) (`https://codex-resets.com/api/v1/status`; disable with `"codex_resets_mcp": false` in `~/.config/usage-limit/config.json`). Provider CLIs may contact their own services. Codex quotas do not represent ChatGPT conversation limits. See [data access and limitations](docs/usage.md#data-access-and-limitations).
 
 ## Quick start
 
@@ -49,11 +49,12 @@ cd usage-limit
 | Provider | Setup |
 | --- | --- |
 | Codex | Install Codex and sign in. The widget reads usage through its local app server. |
+| Antigravity | Install and sign in to the Antigravity CLI (`agy`) with structured `/usage` output. |
 | Claude Code | Configure the optional [local status-line bridge](docs/usage.md#claude-code) for an eligible account. |
 
 Another working provider can still supply usage data when one fails. Codex task links require Codex Desktop and its `codex://` URL handler. Reopening the widget restores and presents its existing instance.
 
-Claude Code support is tested with synthetic payloads; an authenticated Claude Code session has not been validated. Providers without valid quota data are hidden, including missing, stale, or reset Claude windows. A real 0% remaining quota stays visible.
+When the Claude Code bridge has no fresh snapshot, the panel can show the current account’s last local /usage observation with a ~ prefix. After its windows reset, the indicator shows a dash. A real 0% remaining quota stays visible.
 
 ## Optional GNOME/Ubuntu panel
 
@@ -84,7 +85,7 @@ Update with `git pull --ff-only`, then restart the widget. Remove the managed la
 
 Quit the panel through `Sair do indicador` before uninstalling. The uninstaller removes both installers' managed entries, preserving modified files. It does not delete your checkout, provider configuration, or widget preferences.
 
-Upgrading from [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? The Git view is no longer included. The Claude Code bridge now normalizes quota fields and expires stale snapshots.
+Upgrading from [v0.1.0](https://github.com/mehiel-victor/usage-limit/tree/v0.1.0)? The Git view is no longer included. The Claude Code bridge now normalizes quota fields and expires stale snapshots; direct Claude Code usage is separate from Antigravity's Claude/GPT group.
 
 ## Make your first contribution
 

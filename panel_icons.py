@@ -12,8 +12,15 @@ from usage_limit_view import usage_color
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 MARKS = {"codex": "panel-openai.png", "gemini": "panel-antigravity.png",
-         "claude": "panel-claude.png", "argon": "panel-argon.png", "claude-code": "panel-claude.png"}
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "usage-limit/panel-status-v1"
+         "carbon": "panel-carbon.png", "hydrogen": "panel-hydrogen.png",
+         "antigravity": "antigravity-icon.png", "argon": "panel-argon.png", "claude-code": "panel-claude.png"}
+CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "usage-limit/panel-status-v3"
+
+
+def icon_marks(key: str) -> tuple[str, ...]:
+    if key == "gemini-4":
+        return ("antigravity",)
+    return ("antigravity", "claude-code") if key == "claude" else (key,)
 
 
 def text_color(remaining: int | None) -> tuple[float, ...]:
@@ -23,12 +30,15 @@ def text_color(remaining: int | None) -> tuple[float, ...]:
 
 def draw_logo(context: cairo.Context, key: str, size: float) -> None:
     logo = cairo.ImageSurface.create_from_png(str(ASSETS / MARKS[key]))
-    scale = size / max(logo.get_width(), logo.get_height())
+    # The Antigravity press PNG includes transparent padding around the mark.
+    left, top, width, height = (67, 84, 404, 372) if key == "antigravity" else (
+        0, 0, logo.get_width(), logo.get_height())
+    scale = size / height
     context.save()
-    context.translate((size - logo.get_width() * scale) / 2,
-                      (size - logo.get_height() * scale) / 2)
+    context.translate((16 - width * scale) / 2, 0)
     context.scale(scale, scale)
-    context.set_source_surface(logo, 0, 0)
+    context.set_source_surface(logo, -left, -top)
+    context.get_source().set_filter(cairo.FILTER_BEST)
     if key == "codex":
         mask = context.get_source()
         context.set_source_rgb(0.96, 0.97, 1)
@@ -44,26 +54,32 @@ def render_status(key: str, text: str, remaining: int | None) -> cairo.ImageSurf
         raise ValueError("Remaining quota must be between 0 and 100")
     measure = cairo.Context(cairo.ImageSurface(cairo.FORMAT_ARGB32, 1, 1))
     measure.select_font_face("Ubuntu Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
-    measure.set_font_size(12.5)
+    measure.set_font_size(20)
     options = cairo.FontOptions()
     options.set_antialias(cairo.ANTIALIAS_GRAY)
     measure.set_font_options(options)
     extents = measure.text_extents(text)
-    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, math.ceil(26 + extents.x_advance), 20)
+    marks = icon_marks(key)
+    text_x = 24 + 18 * (len(marks) - 1)
+    surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, math.ceil(text_x + 2 + extents.x_advance), 20)
     context = cairo.Context(surface)
     context.save()
-    context.translate(1, 2)
-    draw_logo(context, key, 16)
+    mark_height = measure.text_extents("100%").height
+    context.translate(1, (20 - mark_height) / 2)
+    for mark in marks:
+        draw_logo(context, mark, mark_height)
+        context.translate(18, 0)
     context.restore()
     context.set_scaled_font(measure.get_scaled_font())
     context.set_source_rgb(*text_color(remaining))
-    context.move_to(24, (20 - extents.height) / 2 - extents.y_bearing)
+    context.move_to(text_x, (20 - extents.height) / 2 - extents.y_bearing)
     context.show_text(text)
     return surface
 
 
 def status_icon(key: str, text: str, remaining: int | None, cache: Path = CACHE) -> Path:
-    digest = hashlib.sha256(text.encode()).hexdigest()[:10]
+    filenames = "+".join(MARKS[mark] for mark in icon_marks(key))
+    digest = hashlib.sha256(f"{filenames}:{text}".encode()).hexdigest()[:10]
     target = cache / f"{key}-{remaining}-{digest}.png"
     if not target.exists():
         cache.mkdir(parents=True, exist_ok=True)

@@ -72,27 +72,6 @@ def theme_colors(dark_mode: bool) -> ThemeColors:
     )
 
 
-def critical_colors(colors: ThemeColors) -> ThemeColors:
-    return ThemeColors(
-        colors.background,
-        colors.alternate_background,
-        "#70434A",
-        colors.primary,
-        colors.secondary,
-        colors.tertiary,
-        colors.label,
-        colors.alternate_label,
-        "#FFD2DA",
-        "#8F626B",
-        "#5B3038",
-        "#70404A",
-        "#8B435C",
-        "#FFD8E0",
-        colors.icon,
-        "#FFD0D9",
-    )
-
-
 def _relative_luminance(color: str) -> float:
     channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
     linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
@@ -193,7 +172,7 @@ def usage_color(remaining_percent: int) -> str:
     return colors[usage_level(remaining_percent)]
 
 
-def _draw_usage_ring(context: Any, remaining_percent: int, colors: ThemeColors, critical: bool = False) -> None:
+def _draw_usage_ring(context: Any, remaining_percent: int, colors: ThemeColors) -> None:
     center, radius = WIDGET_SIZE / 2, 106
     context.set_line_width(20)
     context.set_line_cap(cairo.LINE_CAP_ROUND)
@@ -203,7 +182,7 @@ def _draw_usage_ring(context: Any, remaining_percent: int, colors: ThemeColors, 
     fraction = max(0.0, min(1.0, remaining_percent / 100))
     if fraction == 0:
         return
-    _set_color(context, "#FF5F65" if critical else usage_color(remaining_percent))
+    _set_color(context, usage_color(remaining_percent))
     context.arc(center, center, radius, -math.pi / 2, -math.pi / 2 + math.tau * fraction)
     context.stroke()
 
@@ -486,10 +465,10 @@ def draw_widget(
     dark_mode: bool = True,
     active_provider: Optional[str] = None,
     available_providers: Optional[set[str]] = None,
-    critical_pulse: bool = False,
+    codex_notice: Optional[tuple[str, str]] = None,
 ) -> None:
     """Render the complete circular widget on a Cairo context."""
-    colors = critical_colors(theme_colors(dark_mode)) if limits and critical_pulse else theme_colors(dark_mode)
+    colors = theme_colors(dark_mode)
     context.set_antialias(cairo.ANTIALIAS_BEST)
     context.set_operator(cairo.OPERATOR_CLEAR)
     context.paint()
@@ -516,7 +495,7 @@ def draw_widget(
 
     limit = limits[selected]
     window_label = {"session": "sessão", "weekly": "semanal", "5h": "5 horas"}.get(limit.window, limit.window)
-    _draw_usage_ring(context, limit.remaining_percent, colors, bool(critical_pulse))
+    _draw_usage_ring(context, limit.remaining_percent, colors)
     label_color = colors.alternate_label if is_alternate else colors.label
     _draw_text(context, limit.provider, 61, "Sans Bold 8", label_color, background_color=panel_background, max_width=190)
     _draw_text(
@@ -532,12 +511,26 @@ def draw_widget(
     _draw_text(context, "restante", 137, "Sans 8", colors.secondary, background_color=panel_background)
     _draw_text(context, format_reset_date(limit.resets_at), 163, "Sans 7", colors.tertiary, background_color=panel_background)
 
-    dot_gap = 10
+    dot_gap = min(10, 150 / max(1, len(limits) - 1))
     start_x = 120 - (len(limits) - 1) * dot_gap / 2
     for index in range(len(limits)):
         _set_color(context, colors.dot_active if index == selected else colors.dot_inactive)
         context.arc(start_x + index * dot_gap, 185, 2.2 if index == selected else 1.8, 0, math.tau)
         context.fill()
+
+    if codex_notice and limit.provider == "Codex":
+        notice_text, notice_level = codex_notice
+        notice_colors = {"warning": "#FFB340", "signal": "#62D093", "info": colors.tertiary}
+        notice_font = "Sans Bold 7" if notice_level in {"warning", "signal"} else "Sans 7"
+        _draw_text(
+            context,
+            notice_text,
+            199,
+            notice_font,
+            notice_colors.get(notice_level, colors.tertiary),
+            background_color=panel_background,
+            max_width=136,
+        )
 
     context.restore()
     _draw_controls(context, pinned, click_through, hovered_control, colors, active_provider, available_providers or set())

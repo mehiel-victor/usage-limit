@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from itertools import groupby
 from pathlib import Path
 import signal
 import subprocess
@@ -16,9 +17,24 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("AyatanaAppIndicator3", "0.1")
 from gi.repository import AyatanaAppIndicator3, Gio, GLib, Gtk
 
+from codex_resets import (
+    CODEX_RESETS_SITE_URL,
+    CodexResetInfo,
+    format_panel_lines,
+    notify_codex_reset_signal,
+    open_url,
+    read_codex_resets,
+)
 from panel_icons import status_icon
 from panel_model import GROUPS, group_label, group_limits, remaining_percent
-from usage_sources import UsageLimit, configured_profiles, read_claude_limits, read_codex_limits
+from usage_sources import (
+    UsageLimit,
+    configured_profiles,
+    read_antigravity_limits,
+    read_claude_limits,
+    read_claude_usage_cache,
+    read_codex_limits,
+)
 
 APP_DIR = Path(__file__).resolve().parent
 WINDOW_NAMES = {"session": "Sessão", "weekly": "Semana", "5h": "5 horas", "7 dias": "7 dias", "gasto": "Limite de gasto", "usage": "Uso"}
@@ -31,6 +47,7 @@ def collect_limits() -> tuple[list[UsageLimit], set[str]]:
     with ThreadPoolExecutor(max_workers=3) as pool:
         codex = [(profile, pool.submit(read_codex_limits, profile["home"]))
                  for profile in configured_profiles()]
+        antigravity = pool.submit(read_antigravity_limits)
         claude = pool.submit(read_claude_limits)
         for profile, future in codex:
             try:
@@ -39,6 +56,10 @@ def collect_limits() -> tuple[list[UsageLimit], set[str]]:
                     limits.append(UsageLimit(item.provider, name, item.window, item.used_percent, item.resets_at))
             except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
                 failed.add("Codex")
+        try:
+            limits.extend(antigravity.result())
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            failed.add("Antigravity")
         try:
             limits.extend(claude.result())
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
@@ -82,12 +103,24 @@ class UsagePanel(Gtk.Application):
         return GLib.SOURCE_CONTINUE
 
     def _collect(self) -> None:
-        limits, failed = collect_limits()
-        GLib.idle_add(self._updated, limits, failed)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            limits_future = pool.submit(collect_limits)
+            resets_future = pool.submit(read_codex_resets)
+            limits, failed = limits_future.result()
+            codex_resets = resets_future.result()
+        notify_codex_reset_signal(codex_resets)
+        cached = None if any(w.provider == "Claude Code" for w in limits) else read_claude_usage_cache()
+        GLib.idle_add(self._updated, limits, failed, cached, codex_resets)
 
-    def _updated(self, limits: list[UsageLimit], failed: set[str]) -> bool:
+    def _updated(
+        self,
+        limits: list[UsageLimit],
+        failed: set[str],
+        cached,
+        codex_resets: CodexResetInfo | None = None,
+    ) -> bool:
         self.busy = False
-        self.render(limits, failed)
+        self.render(limits, failed, cached=cached, codex_resets=codex_resets)
         return GLib.SOURCE_REMOVE
 
     @staticmethod
@@ -108,29 +141,75 @@ class UsagePanel(Gtk.Application):
         item.set_sensitive(False)
         menu.append(item)
 
-    def render(self, limits: list[UsageLimit], failed: set[str], loading: bool = False) -> None:
+    def render(self, limits: list[UsageLimit], failed: set[str], loading: bool = False,
+               cached: tuple[int, list[UsageLimit]] | None = None,
+               codex_resets: CodexResetInfo | None = None) -> None:
         groups = group_limits(limits)
         self.refresh_items = []
         for group in GROUPS:
             windows = groups[group.key]
             indicator = self.indicators[group.key]
-            if not windows:
+            observation = cached if group.key == "claude-code" and not windows else None
+            if observation is not None:
+                windows = observation[1]
+            elif not windows:
                 indicator.set_status(AyatanaAppIndicator3.IndicatorStatus.PASSIVE)
                 continue
             description = [group.title]
             menu = Gtk.Menu()
             self.add_detail(menu, group.title)
+            if observation is not None:
+                when = datetime.fromtimestamp(observation[0]).strftime("%d/%m às %H:%M")
+                detail = f"Última leitura em {when}" if windows else "Aguardando nova leitura do Claude Code"
+                self.add_detail(menu, detail)
+                description.append(detail)
             self.add_detail(menu, "Saldo restante")
             menu.append(Gtk.SeparatorMenuItem())
-            for item in windows:
-                window = WINDOW_NAMES.get(item.window, item.window)
-                reset = datetime.fromtimestamp(item.resets_at).strftime("%d/%m às %H:%M") if item.resets_at else "não informado"
-                description.append(f"{item.name} · {window}: {item.remaining_percent}% restante · renova {reset}")
-                self.add_detail(menu, f"{window} · {item.remaining_percent}% disponível")
-                self.add_detail(menu, f"Renova {reset}")
-                if group.key == "codex" and len(configured_profiles()) > 1:
-                    self.add_detail(menu, item.name)
-            indicator.set_icon_full(str(status_icon(group.key, group_label(group, windows), remaining_percent(windows))), "\n".join(description))
+            for (name, models), pool in groupby(windows, key=lambda w: (w.name, w.models)):
+                pool_windows = list(pool)
+                if models:
+                    balances = " · ".join(
+                        f"{'5h' if w.window == '5h' else WINDOW_NAMES.get(w.window, w.window)} {w.remaining_percent}%"
+                        for w in sorted(pool_windows, key=lambda w: w.window != "5h"))
+                    self.add_detail(menu, "Cota compartilhada entre os modelos" if len(models) > 1 else "Cota do modelo")
+                    for model in models:
+                        self.add_detail(menu, f"{model} · {balances}")
+                for item in pool_windows:
+                    window = WINDOW_NAMES.get(item.window, item.window)
+                    reset = datetime.fromtimestamp(item.resets_at).strftime("%d/%m às %H:%M") if item.resets_at else "não informado"
+                    description.append(f"{name} · {window}: {item.remaining_percent}% restante · renova {reset}")
+                    if models:
+                        self.add_detail(menu, f"{window} · renova {reset}")
+                    else:
+                        self.add_detail(menu, f"{window} · {item.remaining_percent}% disponível")
+                        self.add_detail(menu, f"Renova {reset}")
+                    if group.key == "codex" and len(configured_profiles()) > 1:
+                        self.add_detail(menu, item.name)
+            if group.key == "codex" and codex_resets is not None:
+                reset_lines = format_panel_lines(codex_resets)
+                if reset_lines or codex_resets.signal_url:
+                    menu.append(Gtk.SeparatorMenuItem())
+                    for line in reset_lines:
+                        self.add_detail(menu, line)
+                        description.append(line)
+                    if codex_resets.signal_url:
+                        signal_url = codex_resets.signal_url
+                        self.add_action(
+                            menu,
+                            "web-browser-symbolic",
+                            "Abrir anúncio de reset",
+                            lambda *_args, url=signal_url: open_url(url),
+                        )
+                    self.add_action(
+                        menu,
+                        "web-browser-symbolic",
+                        "Dados: codex-resets.com",
+                        lambda *_args: open_url(CODEX_RESETS_SITE_URL),
+                    )
+            label = group_label(group, windows)
+            if observation is not None and windows:
+                label = f"~{label}"
+            indicator.set_icon_full(str(status_icon(group.key, label, remaining_percent(windows))), "\n".join(description))
             indicator.set_label("", "")
             menu.append(Gtk.SeparatorMenuItem())
             if not loading:

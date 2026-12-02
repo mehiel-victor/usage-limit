@@ -35,6 +35,7 @@ class UsageLimit:
     window: str
     used_percent: int
     resets_at: Optional[int] = None
+    models: tuple[str, ...] = ()
 
     @property
     def remaining_percent(self) -> int:
@@ -192,6 +193,96 @@ def read_codex_limits(home: str = "") -> list[UsageLimit]:
     return parse_codex_limits(result)
 
 
+def antigravity_executable() -> str:
+    preferred = Path.home() / ".local" / "bin" / "agy"
+    if preferred.is_file() and os.access(preferred, os.X_OK):
+        return str(preferred)
+    executable = shutil.which("agy")
+    if executable is None:
+        raise FileNotFoundError("Antigravity executable was not found")
+    return executable
+
+
+def _antigravity_group_models(group: dict[str, Any]) -> tuple[str, ...]:
+    raw_models = group.get("models")
+    if isinstance(raw_models, list):
+        return tuple(str(item).strip() for item in raw_models if isinstance(item, str) and item.strip())
+    description = group.get("description")
+    if isinstance(description, str) and ":" in description:
+        _, listed = description.split(":", 1)
+        return tuple(item.strip() for item in listed.split(",") if item.strip())
+    return ()
+
+
+def _parse_antigravity_bucket(
+    group_name: str,
+    models: tuple[str, ...],
+    bucket: Any,
+) -> Optional[UsageLimit]:
+    if not isinstance(bucket, dict):
+        return None
+    remaining = bucket.get("remaining_fraction")
+    if not isinstance(remaining, (int, float)) or isinstance(remaining, bool):
+        return None
+    used = round(max(0.0, min(100.0, (1.0 - float(remaining)) * 100.0)))
+    reset = _iso_timestamp(bucket.get("reset_time"))
+    return UsageLimit(
+        "Antigravity",
+        group_name,
+        str(bucket.get("window") or "usage"),
+        used,
+        reset if reset is not None and reset > 0 else None,
+        models=models,
+    )
+
+
+def parse_antigravity_limits(payload: dict[str, Any]) -> list[UsageLimit]:
+    status = payload.get("status")
+    if not isinstance(status, str) or status.casefold() != "success":
+        raise ValueError("Antigravity usage command was not successful")
+    command = payload.get("command")
+    if not isinstance(command, dict) or command.get("name") != "usage":
+        raise ValueError("Antigravity returned an unexpected command")
+    data = command.get("data")
+    if not isinstance(data, dict):
+        raise ValueError("Antigravity returned no usage data")
+    limits: list[UsageLimit] = []
+    for group in data.get("groups", []):
+        if not isinstance(group, dict):
+            continue
+        group_name = str(group.get("name") or group.get("display_name") or "Antigravity")
+        models = _antigravity_group_models(group)
+        for bucket in group.get("buckets", []):
+            parsed = _parse_antigravity_bucket(group_name, models, bucket)
+            if parsed is not None:
+                limits.append(parsed)
+    if not limits:
+        raise ValueError("Antigravity returned no usage-limit windows")
+    return limits
+
+
+def read_antigravity_limits() -> list[UsageLimit]:
+    command = [
+        antigravity_executable(),
+        "-p",
+        "/usage",
+        "--output-format",
+        "json",
+        "--print-timeout",
+        "30s",
+    ]
+    result = subprocess.run(command, check=False, capture_output=True, text=True, timeout=35)
+    if result.returncode != 0:
+        raise RuntimeError(f"Antigravity usage command failed (code {result.returncode}): {result.stderr}")
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Antigravity returned invalid JSON") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Antigravity returned invalid usage data")
+    return parse_antigravity_limits(payload)
+
+
 def parse_claude_limits(payload: dict[str, Any]) -> list[UsageLimit]:
     """Read only quota windows from Claude Code's documented status-line JSON."""
     windows = payload.get("rate_limits")
@@ -236,6 +327,37 @@ def read_claude_limits() -> list[UsageLimit]:
         return []
     return [limit for limit in parse_claude_limits(payload)
             if limit.resets_at is None or limit.resets_at > now]
+
+
+def read_claude_usage_cache(path: Path | None = None, now: float | None = None) -> tuple[int, list[UsageLimit]] | None:
+    """Last /usage observation for the current account, limited to unexpired windows."""
+    if path is None:
+        directory = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        path = directory / ".claude.json" if os.environ.get("CLAUDE_CONFIG_DIR") else Path.home() / ".claude.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    account, cache = data.get("oauthAccount"), data.get("cachedUsageUtilization")
+    if not isinstance(account, dict) or not isinstance(cache, dict):
+        return None
+    identity = account.get("accountUuid")
+    if not isinstance(identity, str) or not identity or identity != cache.get("accountUuid"):
+        return None
+    now = time.time() if now is None else now
+    fetched, usage = cache.get("fetchedAtMs"), cache.get("utilization")
+    if type(fetched) is not int or not 0 < fetched <= (now + 60) * 1000 or not isinstance(usage, dict):
+        return None
+    windows = {}
+    for key in ("five_hour", "seven_day"):
+        item = usage.get(key)
+        if isinstance(item, dict):
+            reset = _iso_timestamp(item.get("resets_at"))
+            if reset is not None and reset > now:
+                windows[key] = {"resets_at": reset, "used_percentage": item.get("utilization")}
+    return fetched // 1000, parse_claude_limits({"rate_limits": windows})
 
 
 def configured_profiles() -> list[dict[str, str]]:

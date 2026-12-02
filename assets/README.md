@@ -4,10 +4,11 @@
   [officially sourced Wikimedia file](https://commons.wikimedia.org/wiki/File:OpenAI_logo_2025_(symbol).svg).
 - `antigravity-icon.png` is the full-color icon from the
   [Google Antigravity press assets](https://antigravity.google/press?app=antigravity).
-- `panel-openai.png`, `panel-antigravity.png`, `panel-claude.png` and
-  `panel-argon.png` are the PNG references supplied by the maintainer for the
+- `panel-openai.png`, `panel-antigravity.png` and `panel-claude.png` are the PNG references supplied by the maintainer for the
   GNOME panel. The OpenAI mark is rendered in a light foreground; other marks
   retain their supplied colors.
+
+The Carbon diamond, Hydrogen molecule, and Argon spark were extracted from the generated transparent icon sheet for this panel.
 
 The marks retain their shapes and remain trademarks of their respective owners.
 

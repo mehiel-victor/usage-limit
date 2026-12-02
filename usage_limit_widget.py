@@ -22,9 +22,17 @@ from collapsed_usage_view import (
     collapsed_geometry,
 )
 from collapsed_window_state import CollapsedWindowState
+from codex_resets import (
+    CodexResetInfo,
+    format_widget_badge,
+    format_widget_tooltip,
+    notify_codex_reset_signal,
+    open_url,
+    read_codex_resets,
+)
 from usage_sources import (
-    SUPPORTED_PROVIDERS, UsageLimit, available_providers, configured_profiles, notify,
-    read_claude_limits, read_codex_limits,
+    SUPPORTED_PROVIDERS, UsageLimit, available_providers, configured_profiles,
+    read_antigravity_limits, read_claude_limits, read_codex_limits,
 )
 from task_sources import CodexTaskSource, MonitoredTask, open_codex_task
 from task_status_view import (
@@ -94,10 +102,10 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._position_file = POSITION_FILE
         self._all_limits: list[UsageLimit] = []
         self._limits: list[UsageLimit] = []
+        self._codex_resets: Optional[CodexResetInfo] = None
         self._active_provider: Optional[str] = None
         self._selected_limit = 0
         self._error = False
-        self._critical_phase = False
         self._refreshing = False
         self._refresh_generation = 0
         self._press_origin: Optional[tuple[float, float]] = None
@@ -175,7 +183,6 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self.refresh_tasks()
         GLib.timeout_add_seconds(REFRESH_MS // 1000, self._scheduled_refresh)
         GLib.timeout_add(TASK_REFRESH_MS, self._scheduled_task_refresh)
-        GLib.timeout_add(450, self._critical_blink)
 
     def _render_limits(self, limits: list[UsageLimit]) -> None:
         self._all_limits = limits
@@ -186,7 +193,6 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._limits = [limit for limit in limits if limit.provider == self._active_provider]
         self._selected_limit = max(0, min(self._selected_limit, len(self._limits) - 1))
         self._error = False
-        self._critical_phase = False
         if self._collapsed:
             self._apply_collapsed_geometry(self.get_position(), self.get_size())
         self.area.queue_draw()
@@ -218,7 +224,7 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 self._dark_mode,
                 self._active_provider,
                 {limit.provider for limit in self._all_limits},
-                self._critical_phase and self._has_critical_limit(),
+                format_widget_badge(self._codex_resets) if self._active_provider == "Codex" else None,
             )
             draw_mode_toggle(context, self._view_mode, self._hovered_control, self._dark_mode)
         else:
@@ -240,22 +246,6 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
             )
         context.restore()
         return False
-
-    def _has_critical_limit(self) -> bool:
-        return any(limit.remaining_percent <= 20 for limit in self._all_limits)
-
-    def _critical_blink(self) -> bool:
-        if self._collapsed or self._view_mode != "usage":
-            self._critical_phase = False
-            return True
-        if self._error or not self._has_critical_limit():
-            if self._critical_phase:
-                self._critical_phase = False
-                self.area.queue_draw()
-            return True
-        self._critical_phase = not self._critical_phase
-        self.area.queue_draw()
-        return True
 
     def _base_point(self, x: float, y: float) -> tuple[float, float]:
         allocation = self.area.get_allocation()
@@ -354,6 +344,14 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         self._provider_menu_item.set_visible(False)
         self._provider_menu_item.connect("activate", lambda _item: self._toggle_provider())
         menu.append(self._provider_menu_item)
+        self._reset_announcement_item = Gtk.MenuItem.new_with_label("Abrir anúncio de reset")
+        self._reset_announcement_item.set_no_show_all(True)
+        self._reset_announcement_item.set_visible(False)
+        self._reset_announcement_item.connect(
+            "activate",
+            lambda _item: open_url(self._codex_resets.signal_url if self._codex_resets else None),
+        )
+        menu.append(self._reset_announcement_item)
         if len(self._profiles) > 1:
             account = Gtk.MenuItem.new_with_label("Alternar conta do Codex")
             account.connect("activate", lambda _item: self._next_account())
@@ -563,6 +561,11 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
             tooltip.set_text("Arraste para redimensionar até o limite da tela")
         elif target == "collapse":
             tooltip.set_text("Recolher na borda esquerda")
+        elif self._view_mode == "usage" and self._active_provider == "Codex":
+            reset_tip = format_widget_tooltip(self._codex_resets)
+            if not reset_tip:
+                return False
+            tooltip.set_text(reset_tip)
         else:
             return False
         return True
@@ -632,6 +635,14 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
         window.set_cursor(Gdk.Cursor.new_from_name(self.get_display(), cursor_name))
 
     def _on_key(self, _widget: Any, event: Any) -> bool:
+        if event.keyval == Gdk.KEY_Menu or (event.keyval == Gdk.KEY_F10 and event.state & Gdk.ModifierType.SHIFT_MASK):
+            self._context_menu.popup_at_widget(self.area, Gdk.Gravity.CENTER, Gdk.Gravity.NORTH_WEST, event)
+            return True
+        if self._view_mode == "usage" and not self._collapsed and self._limits and event.keyval in {Gdk.KEY_Left, Gdk.KEY_Right}:
+            direction = -1 if event.keyval == Gdk.KEY_Left else 1
+            self._selected_limit = (self._selected_limit + direction) % len(self._limits)
+            self.area.queue_draw()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             self.close()
             return True
@@ -863,7 +874,14 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
 
     def _load_limits(self, home: str, generation: int) -> None:
         try:
-            results: list[Optional[list[UsageLimit]]] = [None, None]
+            results: list[Optional[list[UsageLimit]]] = [None, None, None]
+            resets_box: list[Optional[CodexResetInfo]] = [None]
+
+            def collect_resets() -> None:
+                info = read_codex_resets()
+                resets_box[0] = info
+                notify_codex_reset_signal(info)
+
             workers = [
                 threading.Thread(
                     target=self._collect_source,
@@ -872,9 +890,15 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 ),
                 threading.Thread(
                     target=self._collect_source,
-                    args=(read_claude_limits, results, 1),
+                    args=(read_antigravity_limits, results, 1),
                     daemon=True,
                 ),
+                threading.Thread(
+                    target=self._collect_source,
+                    args=(read_claude_limits, results, 2),
+                    daemon=True,
+                ),
+                threading.Thread(target=collect_resets, daemon=True),
             ]
             for worker in workers:
                 worker.start()
@@ -883,12 +907,12 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
                 worker.join(max(0, deadline - time.monotonic()))
             limits = [item for result in results if result for item in result]
             if not limits:
-                if any(worker.is_alive() for worker in workers):
+                if any(worker.is_alive() for worker in workers[:3]):
                     raise TimeoutError("Timed out while loading usage limits")
                 raise ValueError("No usage limits available")
-            GLib.idle_add(self._finish_refresh, generation, limits, False)
+            GLib.idle_add(self._finish_refresh, generation, limits, False, resets_box[0])
         except PROVIDER_ERRORS:
-            GLib.idle_add(self._finish_refresh, generation, [], True)
+            GLib.idle_add(self._finish_refresh, generation, [], True, None)
 
     def _collect_source(self, source: Any, results: list[Optional[list[UsageLimit]]], index: int) -> None:
         try:
@@ -902,22 +926,29 @@ class UsageLimitWidget(CollapsedWindowState, Gtk.Window if Gtk is not None else 
             log_debug(err_msg)
             results[index] = None
 
-    def _finish_refresh(self, generation: int, limits: list[UsageLimit], error: bool) -> bool:
+    def _finish_refresh(
+        self,
+        generation: int,
+        limits: list[UsageLimit],
+        error: bool,
+        codex_resets: Optional[CodexResetInfo] = None,
+    ) -> bool:
         log_debug(f"Finish refresh: error={error}, limits={[(l.provider, l.name, l.used_percent) for l in limits]}")
         if generation != self._refresh_generation:
             return False
         self._refreshing = False
         self._error = error
+        self._codex_resets = codex_resets
+        reset_item = getattr(self, "_reset_announcement_item", None)
+        if reset_item is not None:
+            reset_item.set_visible(bool(codex_resets and codex_resets.signal_url))
         if not error:
-            if any(item.remaining_percent <= 20 for item in limits):
-                notify("Usage Limit", "Uma janela de uso está com 20% ou menos restante.")
             self._render_limits(limits)
         else:
             self._all_limits = []
             self._limits = []
             self._active_provider = None
             self._selected_limit = 0
-            self._critical_phase = False
             self._provider_menu_item.set_visible(False)
             if self._collapsed:
                 self._expand_from_provider("Codex")

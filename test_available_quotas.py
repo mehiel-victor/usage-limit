@@ -66,10 +66,51 @@ class AvailableQuotaTests(unittest.TestCase):
             indicators['codex'].set_status.assert_called_with(active)
             indicators['claude'].set_status.assert_called_with(active)
             indicators['claude-code'].set_status.assert_called_with(passive)
-            indicators['gemini'].set_status.assert_called_with(passive)
+            self.assertNotIn('gemini', indicators)
             panel.UsagePanel.render(controller, [], {'Codex', 'Antigravity'})
             for indicator in indicators.values():
                 indicator.set_status.assert_called_with(passive)
+
+    def test_claude_sources_are_named_in_descriptions_only(self):
+        indicators = {group.key: Mock() for group in GROUPS}
+        controller = SimpleNamespace(indicators=indicators, refresh_items=[], add_detail=Mock(),
+                                     add_action=Mock(), refresh=Mock(), quit=Mock())
+        limits = [UsageLimit("Antigravity", "Claude and GPT", "weekly", 10),
+                  UsageLimit("Claude Code", "Claude Code", "5h", 10)]
+        with patch.object(panel.Gtk, "Menu"), patch.object(panel.Gtk, "SeparatorMenuItem"), \
+             patch.object(panel, "status_icon", return_value=Path("/synthetic/icon.png")):
+            panel.UsagePanel.render(controller, limits, set())
+        for key, source in (("claude", "Google"), ("claude-code", "Anthropic")):
+            indicators[key].set_label.assert_called_with("", "")
+            description = indicators[key].set_icon_full.call_args.args[1]
+            self.assertIn(source, description)
+
+    def test_known_claude_account_stays_visible_after_snapshot_expires(self):
+        indicators = {group.key: Mock() for group in GROUPS}
+        controller = SimpleNamespace(indicators=indicators, refresh_items=[], add_detail=Mock(),
+                                     add_action=Mock(), refresh=Mock(), quit=Mock())
+        with patch.object(panel.Gtk, "Menu"), patch.object(panel.Gtk, "SeparatorMenuItem"), \
+             patch.object(panel, "status_icon", return_value=Path("/synthetic/icon.png")) as icon:
+            for windows, expected in (([UsageLimit("Claude Code", "Claude Code", "5h", 11)], "~89%"), ([], "—")):
+                panel.UsagePanel.render(controller, [], set(), cached=(1700000000, windows))
+                self.assertEqual(icon.call_args.args[1], expected)
+                indicators["claude-code"].set_status.assert_called_with(panel.AyatanaAppIndicator3.IndicatorStatus.ACTIVE)
+
+    def test_antigravity_menu_shows_current_shared_quota_and_refresh_actions(self):
+        models = ("Gemini 4 Carbon", "Gemini 4 Hydrogen", "Gemini 4 Argon")
+        limits = [UsageLimit("Antigravity", "Gemini Models", "weekly", 100, models=models),
+                  UsageLimit("Antigravity", "Gemini Models", "5h", 0, models=models)]
+        controller = SimpleNamespace(indicators={g.key: Mock() for g in GROUPS}, refresh_items=[],
+                                     add_detail=Mock(), add_action=Mock(), refresh=Mock(), quit=Mock())
+        with patch.object(panel.Gtk, "Menu"), patch.object(panel.Gtk, "SeparatorMenuItem"), \
+             patch.object(panel, "status_icon", return_value=Path("/tmp/test.png")) as icon:
+            panel.UsagePanel.render(controller, limits, set())
+        rows = [call.args[1] for call in controller.add_detail.call_args_list]
+        self.assertEqual(rows[1:6], ["Saldo restante", "Cota compartilhada entre os modelos",
+                                   *[f"{model} · 5h 100% · Semana 0%" for model in models]])
+        self.assertEqual([call.args[2] for call in controller.add_action.call_args_list],
+                         ["Atualizar agora", "Abrir janela Usage Limit", "Sair do indicador"])
+        icon.assert_called_once_with("gemini-4", "0%", 0)
 
     def test_panel_starts_passive_until_a_quota_response_arrives(self):
         created = []

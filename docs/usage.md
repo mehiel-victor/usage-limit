@@ -12,6 +12,8 @@ Usage comes from the local Codex app server's `account/rateLimits/read` method. 
 
 The quota belongs to the authenticated Codex account. It is not a measure of remaining ChatGPT conversation messages.
 
+By default, the widget and panel also query the public, keyless `codex-resets-mcp` endpoint (`https://codex-reset.com/mcp`) complemented by the [Codex Resets](https://codex-resets.com) public API (`https://codex-resets.com/api/v1/status`), cached locally for 15 minutes, to show global Codex reset forecasts (24h/48h), scheduled reset times, cadence stats, official announcements, service status, and a one-time desktop notification per announcement. To disable it, set `"codex_resets_mcp": false` in `${XDG_CONFIG_HOME:-~/.config}/usage-limit/config.json`.
+
 ### Claude Code
 
 The optional bridge uses Claude Code's [official status-line contract](https://code.claude.com/docs/en/statusline): JSON arrives on stdin, and quota windows live in `rate_limits`, separate from context-window usage. Quotas appear only for eligible claude.ai subscription or gateway sessions, after an API response. Five-hour and seven-day windows are independent; gateways can also supply a spend limit.
@@ -29,7 +31,7 @@ Merge this into `~/.claude/settings.json`, replacing the absolute path. It repla
 
 Keep the path quoted if it contains spaces. The bridge prints remaining quota to Claude's status line and atomically stores only normalized quota fields plus an update timestamp at `${XDG_STATE_HOME:-~/.local/state}/usage-limit/claude.json`, with file permissions `0600`. It does not save transcripts, account details, or credentials.
 
-The widget and panel read that snapshot. Missing fields stay unknown; snapshots older than 15 minutes and windows whose reset time has passed become unavailable, never assumed 100% remaining. Gateway spend above its limit displays 0% remaining. Continue using an eligible Claude session to supply fresh data, then refresh Usage Limit.
+The widget and panel read that snapshot. When it is unavailable, the panel also checks Claude Code’s local .claude.json for the current account’s cached /usage observation. It compares account identifiers locally. A ~ prefix and the observation time in the menu identify cached percentages. Expired windows are omitted. A known account with no remaining valid windows displays a dash. Missing fields stay unknown; snapshots older than 15 minutes and windows whose reset time has passed become unavailable, never assumed 100% remaining. Gateway spend above its limit displays 0% remaining. Continue using an eligible Claude session to supply fresh data, then refresh Usage Limit.
 
 Automated tests use synthetic payloads, including the bridge-to-widget/panel path with other providers unavailable. **A real authenticated Claude Code session has not been validated.**
 
@@ -51,7 +53,7 @@ python3 install_panel.py
 | Codex | Codex quota windows across configured profiles. |
 | Claude Code | Direct status-line snapshot. |
 
-Each indicator shows its logo and the **lowest remaining percentage** across its group's windows/accounts. Groups without a valid quota response stay hidden, including at startup and after a source becomes unavailable. This does not infer subscriptions from installed CLIs. A known 0% remaining quota stays visible. Text is green at 60% or more, amber at 30–59%, and red below 30%. The menu provides names, individual windows, reset times, and refresh/open-widget/quit actions. The panel refreshes every five minutes.
+Each indicator shows its logo and the **lowest remaining percentage** across its group's windows. Except for a known Claude Code account awaiting a new observation, groups without a valid quota response stay hidden, including at startup and after a source becomes unavailable. This does not infer subscriptions from installed CLIs. A known 0% remaining quota stays visible. Text is green at 60% or more, amber at 30–59%, and red below 30%. The menu provides names, individual windows, reset times, and refresh/open-widget/quit actions. The panel refreshes every five minutes.
 
 Logos and percentages are rendered together in 20-pixel-high images for Ubuntu AppIndicators. The launcher also searches `${XDG_DATA_HOME:-~/.local/share}/usage-limit/typelibs/` for typelibs when the native library is already installed. A typelib alone does not install that library.
 
@@ -92,7 +94,7 @@ Click a task segment, or select with arrow keys and press `Enter`, to open it in
 
 Desktop notifications require `notify-send` (`libnotify-bin` on Debian/Ubuntu) and a notification service.
 
-- **Low limits:** a successful usage refresh sends a notification if any window has 20% or less remaining. Further refreshes can notify again while the limit stays low.
+- **Low limits:** the ring shows the remaining percentage with a steady color. Routine quota refreshes are silent.
 - **Approval:** a task entering a native Codex approval breakpoint sends one notification. Refreshes do not repeat it while the task remains there; leaving and re-entering can notify again.
 - **Lockscreen, opt-in:** enable `Exibir no lockscreen` in the widget's context menu. After the initial task snapshot, new transitions into completed, waiting, blocked, or failed states publish a resident notification containing usage limits and affected task titles/activity. A periodic refresh alone does not republish it.
 
